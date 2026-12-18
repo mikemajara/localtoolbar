@@ -1,0 +1,41 @@
+---
+name: localtoolbar
+version: 0.1.0
+description: >
+  Attach zero-server, in-file `#N` contextual review comments to local HTML
+  prototypes and run a two-way feedback loop directly in the HTML. Include by
+  default whenever building or iterating on local HTML prototypes unless the
+  user opts out; not for production apps or hosted preview tools.
+---
+
+# LocalToolbar
+
+Attach [references/localtoolbar.js](references/localtoolbar.js) by default on local HTML prototypes so reviewers pin `#N` comments in-file and agents read, edit, and reply in place.
+
+## Attach and strip
+
+Use [scripts/localtoolbar.mjs](scripts/localtoolbar.mjs) (re-attaching preserves `#localtoolbar-comments`); add `data-localtoolbar-id="<slug>"` to key sections/controls for resilient pins:
+
+- Single file: `node scripts/localtoolbar.mjs attach <file.html> --mode inline [--author <name>] [--placeholder <text>]`
+- Multi-page: `node scripts/localtoolbar.mjs attach <file.html> --mode linked` (copies sidecar `localtoolbar.js` with `defer`)
+- Strip for handoff: `node scripts/localtoolbar.mjs strip <file.html> [--strip-ids] [--remove-script]`
+
+## Two-way `#N` loop and JSON shape
+
+Store lives in `<script type="application/json" id="localtoolbar-comments">`:
+`{ version: 1, nextNumber, updatedAt, threads: [{ id, number, kind, status, anchorId, selector, tag, quote, offset, page, rect, messages: [{ author, at, text }] }] }` (`kind`: `element|point|area`; `status`: `open|needs-check|resolved`).
+
+1. Parse `#localtoolbar-comments` and skip `resolved` threads unless asked.
+2. Locate each `#N` via `anchorId` (`data-localtoolbar-id`), then `selector`, `quote`, or `rect`/`page`.
+3. Edit the prototype HTML/CSS without altering unrelated threads or lowering `nextNumber`.
+4. Append a reply (`{ author, at, text }`), set `status` to `"needs-check"` (or `"resolved"` when confirmed), update `updatedAt`, and escape `</` in JSON as `<\/`.
+
+## Shortcuts, flags, and scope
+
+- Keys: `C` comment mode, `H` toggle pins, `⌘S`/`Ctrl+S` save, `⌘.`/`Ctrl+.` (or `X`) hide/show entire toolbar and pins.
+- Flags & print: auto-mounts on `file:`, `http:`, `about:`; `?localtoolbar=0` (`false`) disables; `?localtoolbar=1` (`true`) enables on `https:`; hidden in `@media print`.
+- v0.1.0 scope: desktop browsers only (mobile/touch out of scope); in-place Save uses folder-level File System Access (`showDirectoryPicker` + IndexedDB) on `http://localhost` in Chromium so one grant covers all HTML pages in the folder, falling back to single-file picker or Download HTML / Copy Markdown on `file://`, Safari, and Firefox.
+
+## Credits
+
+Built on ideas from [Vercel Toolbar](https://vercel.com/docs/vercel-toolbar) and Benji Taylor's [Agentation](https://www.agentation.com) ([Feb 15, 2026 post](https://x.com/benjitaylor/status/2023142545241575730)).
