@@ -25,7 +25,7 @@ function findBundlePath() {
 
 function usage() {
   console.error(`Usage:
-  node localtoolbar.mjs attach <file.html> [--mode inline|linked] [--author <name>] [--placeholder <text>]
+  node localtoolbar.mjs attach <file.html> [--mode inline|linked] [--author <name>] [--placeholder <text>] [--root <dir>] [--local-path] [--no-root]
   node localtoolbar.mjs strip  <file.html> [--strip-ids] [--remove-script]`)
   process.exit(1)
 }
@@ -43,7 +43,12 @@ function parseFlags(args) {
   const positional = []
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (arg === "--strip-ids" || arg === "--remove-script") {
+    if (
+      arg === "--strip-ids" ||
+      arg === "--remove-script" ||
+      arg === "--local-path" ||
+      arg === "--no-root"
+    ) {
       flags[arg.slice(2)] = true
     } else if (arg.startsWith("--")) {
       const key = arg.slice(2)
@@ -95,6 +100,14 @@ function attach(targetPath, flags) {
   if (flags.author) attrs.push(`data-author="${escapeAttr(flags.author)}"`)
   if (flags.placeholder) {
     attrs.push(`data-placeholder="${escapeAttr(flags.placeholder)}"`)
+  }
+  const rootDir = flags.root
+    ? resolve(flags.root)
+    : !flags["no-root"] && (mode === "linked" || flags["local-path"])
+      ? dirname(absTarget)
+      : null
+  if (rootDir) {
+    attrs.push(`data-root="${escapeAttr(rootDir)}"`)
   }
 
   let scriptTag

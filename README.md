@@ -13,7 +13,7 @@ npx skills add mikemajara/localtoolbar
 ## Opening & saving prototypes
 
 - **Single-file HTML (zero-server default):** Double-click the `.html` file (`file://`). Click **Save** once → **Copy path & pick file…** (`⌘⇧G` → `⌘V` → `↵` in Finder) and comments auto-save for the session. Put multi-screen flows in one HTML file (client-side view/tab switching) if you want zero-server saving across views.
-- **Multi-file folders & live editing across reloads:** Browsers isolate `file://` pages across navigations and reloads. For multi-page folders (or when live-editing an HTML prototype), serve the folder locally so one **Authorize folder…** grant persists across every `.html` page, subfolder, and reload:
+- **Multi-file folders & live editing across reloads:** Browsers isolate `file://` pages across navigations and reloads. For multi-page folders (or when live-editing an HTML prototype), serve the folder locally so one **Authorize folder…** grant persists across every `.html` page, subfolder, and reload. Attaching with `--mode linked` automatically embeds `data-root` so the popover shows **Copy path & authorize folder…** (`⌘⇧G` → `⌘V` → `↵` in Finder) even when an agent starts the server for you (`strip` removes it before handoff):
 
 ```bash
 npx serve ./my-prototype

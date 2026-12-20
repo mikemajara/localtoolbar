@@ -59,6 +59,7 @@ import {
 export interface LocalToolbarOptions {
   author?: string
   placeholder?: string
+  rootPath?: string
   defaultExpanded?: boolean
   shadow?: boolean
 }
@@ -75,9 +76,11 @@ export function readScriptOptions(
   }
   const author = script.getAttribute("data-author")?.trim()
   const placeholder = script.getAttribute("data-placeholder")?.trim()
+  const rootPath = script.getAttribute("data-root")?.trim()
   return {
     ...(author ? { author } : {}),
     ...(placeholder ? { placeholder } : {}),
+    ...(rootPath ? { rootPath } : {}),
   }
 }
 
@@ -145,6 +148,7 @@ export function mountLocalToolbar(
 
   const author = options.author?.trim() || "reviewer"
   const placeholder = options.placeholder?.trim() || "Add feedback…"
+  const rootPath = options.rootPath?.trim() || null
   const useShadow = options.shadow !== false
   const modKey = isMacPlatform() ? "⌘" : "Ctrl+"
   const store: ReviewStore = readEmbeddedStore(document)
@@ -1333,8 +1337,13 @@ export function mountLocalToolbar(
 
   async function linkSingleFile(copyPathFirst: boolean) {
     const localPath = getLocalFilePath(window.location)
-    if (copyPathFirst && localPath) {
-      copyTextNonBlocking(localPath)
+    const targetPath =
+      localPath ??
+      (rootPath
+        ? `${rootPath.replace(/\/+$/, "")}/${getSuggestedFilename(window)}`
+        : null)
+    if (copyPathFirst && targetPath) {
+      copyTextNonBlocking(targetPath)
     }
     try {
       const picked = await pickHtmlFileHandle(window)
@@ -1361,11 +1370,10 @@ export function mountLocalToolbar(
 
   async function linkDirectory(forcePicker = false) {
     const localPath = getLocalFilePath(window.location)
-    if (localPath) {
-      const folderPath = localPath.replace(/\/[^/]+$/, "")
-      if (folderPath) {
-        copyTextNonBlocking(folderPath)
-      }
+    const folderPath =
+      rootPath ?? (localPath ? localPath.replace(/\/[^/]+$/, "") : null)
+    if (folderPath) {
+      copyTextNonBlocking(folderPath)
     }
     try {
       let dirHandle = forcePicker ? null : linkedDirHandle ?? (await loadSavedDirectoryHandle())
@@ -1444,11 +1452,13 @@ export function mountLocalToolbar(
 
   let permPrimaryAction: () => void = () => {}
   let permSecondaryAction: () => void = () => {}
+  let currentCopyablePath: string | null = null
 
   async function renderSavePopover() {
     const state = await refreshPermissionState()
     const localPath = getLocalFilePath(window.location)
     const isMac = isMacPlatform()
+    currentCopyablePath = null
 
     if (state === "granted" && linkedHandle) {
       permDot.dataset.status = "open"
@@ -1502,6 +1512,7 @@ export function mountLocalToolbar(
     permBadge.textContent = "Not granted"
 
     if (localPath && supportsFileSystemAccess(window)) {
+      currentCopyablePath = localPath
       permCopy.textContent =
         "Grant write access once so comments save straight into this HTML file."
       permPathRow.hidden = false
@@ -1529,19 +1540,30 @@ export function mountLocalToolbar(
     if (supportsDirectoryAccess(window)) {
       permCopy.textContent =
         "Authorize your prototype folder once so every HTML file below it auto-saves."
-      permPathRow.hidden = true
-      permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Authorize folder…</span>`
+      if (rootPath) {
+        currentCopyablePath = rootPath
+        permPathRow.hidden = false
+        permPathEl.textContent = rootPath
+        permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Copy path &amp; authorize folder…</span>`
+        permHint.hidden = false
+        permHint.innerHTML = isMac
+          ? `In Finder: press <kbd>⌘⇧G</kbd>, paste <kbd>⌘V</kbd>, press <kbd>↵</kbd> — covers all files below.`
+          : `Paste the copied path into the folder dialog — covers all files below.`
+      } else {
+        permPathRow.hidden = true
+        permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Authorize folder…</span>`
+        permHint.hidden = false
+        permHint.textContent =
+          "One grant covers this folder and all subfolders on this origin."
+      }
       permPrimaryAction = () => {
         void linkDirectory(false)
       }
-      permHint.hidden = false
-      permHint.textContent =
-        "One grant covers this folder and all subfolders on this origin."
       if (supportsFileSystemAccess(window)) {
         permSecondaryBtn.hidden = false
         permSecondaryBtn.textContent = "Pick single file…"
         permSecondaryAction = () => {
-          void linkSingleFile(false)
+          void linkSingleFile(Boolean(rootPath))
         }
       } else {
         permSecondaryBtn.hidden = true
@@ -1552,12 +1574,26 @@ export function mountLocalToolbar(
     // Single-file File System Access without file:// path
     permCopy.textContent =
       "Grant write access once so comments auto-save directly into this HTML file."
-    permPathRow.hidden = true
-    permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Pick HTML file…</span>`
-    permPrimaryAction = () => {
-      void linkSingleFile(false)
+    if (rootPath) {
+      currentCopyablePath = `${rootPath.replace(/\/+$/, "")}/${getSuggestedFilename(window)}`
+      permPathRow.hidden = false
+      permPathEl.textContent = currentCopyablePath
+      permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Copy path &amp; pick file…</span>`
+      permPrimaryAction = () => {
+        void linkSingleFile(true)
+      }
+      permHint.hidden = false
+      permHint.innerHTML = isMac
+        ? `In Finder: press <kbd>⌘⇧G</kbd>, paste <kbd>⌘V</kbd>, press <kbd>↵</kbd>`
+        : `Paste the copied path into your file dialog to jump straight here.`
+    } else {
+      permPathRow.hidden = true
+      permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Pick HTML file…</span>`
+      permPrimaryAction = () => {
+        void linkSingleFile(false)
+      }
+      permHint.hidden = true
     }
-    permHint.hidden = true
     permSecondaryBtn.hidden = true
   }
 
@@ -1608,10 +1644,9 @@ export function mountLocalToolbar(
   }
 
   permCopyPathBtn.addEventListener("click", async () => {
-    const localPath = getLocalFilePath(window.location)
-    if (!localPath) return
+    if (!currentCopyablePath) return
     try {
-      await navigator.clipboard.writeText(localPath)
+      await navigator.clipboard.writeText(currentCopyablePath)
       toaster.success("Copied path", {
         description: isMacPlatform() ? "Press ⌘⇧G then ⌘V in Finder" : "Paste into the file dialog",
       })

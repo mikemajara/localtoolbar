@@ -423,6 +423,24 @@ describe("localtoolbar interactions", () => {
       saveBtn.click()
       await tick()
       expect(badge.textContent).toBe("Granted")
+
+      // With data-root, http://localhost popover exposes path + Copy path & authorize folder…
+      handle.destroy()
+      handle = mountLocalToolbar({
+        defaultExpanded: true,
+        shadow: false,
+        rootPath: "/tmp/my-prototype",
+      })
+      await tick()
+      handle.root.querySelector<HTMLButtonElement>('[data-lt="save-btn"]')!.click()
+      await tick()
+      expect(handle.root.querySelector<HTMLElement>('[data-lt="perm-path-row"]')!.hidden).toBe(false)
+      expect(handle.root.querySelector<HTMLElement>('[data-lt="perm-path"]')!.textContent).toBe(
+        "/tmp/my-prototype"
+      )
+      expect(
+        handle.root.querySelector<HTMLButtonElement>('[data-lt="perm-primary"]')!.textContent
+      ).toContain("Copy path & authorize folder")
     } finally {
       if (prevPicker) {
         win.showDirectoryPicker = prevPicker
@@ -577,9 +595,9 @@ describe("localtoolbar interactions", () => {
     expect(handle.getStore().threads).toHaveLength(0)
   })
 
-  test("defaults to generic reviewer/placeholder and honors data-author / data-placeholder on script tag", async () => {
+  test("defaults to generic reviewer/placeholder and honors data-author / data-placeholder / data-root on script tag", async () => {
     document.body.innerHTML = `
-      <script id="localtoolbar" data-author="alex" data-placeholder="Leave review note…"></script>
+      <script id="localtoolbar" data-author="alex" data-placeholder="Leave review note…" data-root="/tmp/demo-folder"></script>
       <script type="application/json" id="localtoolbar-comments">
         {
           "version": 1,
@@ -608,7 +626,11 @@ describe("localtoolbar interactions", () => {
       </script>
     `
     const parsed = readScriptOptions(document)
-    expect(parsed).toEqual({ author: "alex", placeholder: "Leave review note…" })
+    expect(parsed).toEqual({
+      author: "alex",
+      placeholder: "Leave review note…",
+      rootPath: "/tmp/demo-folder",
+    })
 
     handle = mountLocalToolbar({ ...parsed, defaultExpanded: true, shadow: false })
     await tick()
