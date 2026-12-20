@@ -253,6 +253,25 @@ export function getSuggestedFilename(win: Window = window): string {
   return "index.html"
 }
 
+export function getLocalFilePath(
+  loc: Pick<Location, "protocol" | "pathname"> = window.location
+): string | null {
+  if (loc.protocol !== "file:") {
+    return null
+  }
+  let decoded = loc.pathname
+  try {
+    decoded = decodeURIComponent(loc.pathname)
+  } catch {
+    // Keep raw pathname if percent-decoding fails.
+  }
+  // Normalize Windows file URLs like /C:/Users/... -> C:/Users/...
+  if (/^\/[A-Za-z]:\//.test(decoded)) {
+    decoded = decoded.slice(1)
+  }
+  return decoded || null
+}
+
 export async function pickHtmlFileHandle(
   win: Window = window
 ): Promise<FileSystemFileHandleLike | null> {

@@ -9,6 +9,7 @@ import {
 import {
   formatMarkdownExport,
   getCandidateRelativePaths,
+  getLocalFilePath,
   readEmbeddedStore,
   replaceEmbeddedStoreInHtml,
   resolveFileHandleInDirectory,
@@ -92,6 +93,18 @@ describe("storage", () => {
     expect(updated).toContain('<script id="localtoolbar">console.log("keep");</script>')
     expect(updated).toContain("Avoid <\\/script> breaking HTML")
     expect(updated.match(/id="localtoolbar-comments"/g)?.length).toBe(1)
+  })
+
+  test("decodes local file:// paths cleanly and returns null for http(s)", () => {
+    expect(
+      getLocalFilePath({ protocol: "file:", pathname: "/Users/miguel/My%20Proto/index.html" })
+    ).toBe("/Users/miguel/My Proto/index.html")
+    expect(
+      getLocalFilePath({ protocol: "file:", pathname: "/C:/Users/miguel/index.html" })
+    ).toBe("C:/Users/miguel/index.html")
+    expect(
+      getLocalFilePath({ protocol: "http:", pathname: "/index.html" })
+    ).toBeNull()
   })
 
   test("resolves HTML files across root, nested folders, and picked subfolders", async () => {
@@ -341,6 +354,82 @@ describe("localtoolbar interactions", () => {
     expect(store.threads[0].number).toBe(1)
     expect(store.threads[0].anchorId).toBe("hero-card")
     expect(store.threads[0].messages[0].text).toBe("Dragged right onto hero card")
+  })
+
+  test("Save/Permissions popover shows live permission status and authorizes a folder across files", async () => {
+    let writtenHtml = ""
+    const mockFileHandle: FileSystemFileHandleLike = {
+      name: "index.html",
+      getFile: async () =>
+        ({
+          text: async () => "<!DOCTYPE html><html><body></body></html>",
+        }) as unknown as File,
+      createWritable: async () => ({
+        write: async (data: string) => {
+          writtenHtml = data
+        },
+        close: async () => {},
+      }),
+      queryPermission: async () => "granted",
+    }
+    const mockDirHandle: FileSystemDirectoryHandleLike = {
+      name: "proto",
+      getDirectoryHandle: async () => {
+        throw new Error("not found")
+      },
+      getFileHandle: async (name) => {
+        if (name === "index.html") return mockFileHandle
+        throw new Error("not found")
+      },
+      queryPermission: async () => "granted",
+      requestPermission: async () => "granted",
+    }
+
+    const win = window as unknown as {
+      showDirectoryPicker?: () => Promise<FileSystemDirectoryHandleLike>
+    }
+    const prevPicker = win.showDirectoryPicker
+    win.showDirectoryPicker = async () => mockDirHandle
+
+    try {
+      handle = mountLocalToolbar({ defaultExpanded: true, shadow: false })
+      await tick()
+
+      // Before authorization, amber indicator is visible and green dot is hidden
+      const linkedDot = handle.root.querySelector<HTMLElement>(".lt-linked-dot")!
+      const dirtyDot = handle.root.querySelector<HTMLElement>(".lt-dirty-dot")!
+      expect(linkedDot.hidden).toBe(true)
+      expect(dirtyDot.hidden).toBe(false)
+
+      // Open Save/Permissions popover
+      const saveBtn = handle.root.querySelector<HTMLButtonElement>('[data-lt="save-btn"]')!
+      saveBtn.click()
+      await tick()
+
+      const badge = handle.root.querySelector<HTMLElement>('[data-lt="perm-badge"]')!
+      const primaryBtn = handle.root.querySelector<HTMLButtonElement>('[data-lt="perm-primary"]')!
+      expect(badge.textContent).toBe("Not granted")
+      expect(primaryBtn.textContent).toContain("Authorize folder")
+
+      // Click Authorize folder…
+      primaryBtn.click()
+      await tick()
+
+      expect(linkedDot.hidden).toBe(false)
+      expect(dirtyDot.hidden).toBe(true)
+      expect(writtenHtml).toContain('id="localtoolbar-comments"')
+
+      // Re-open popover and confirm live status shows Granted
+      saveBtn.click()
+      await tick()
+      expect(badge.textContent).toBe("Granted")
+    } finally {
+      if (prevPicker) {
+        win.showDirectoryPicker = prevPicker
+      } else {
+        delete win.showDirectoryPicker
+      }
+    }
   })
 
   test("Hide button and Cmd+. / Ctrl+. hide dock + pins completely and restore cleanly", async () => {

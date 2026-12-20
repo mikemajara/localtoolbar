@@ -34,7 +34,7 @@ Store lives in `<script type="application/json" id="localtoolbar-comments">`:
 
 - Keys: `C` comment mode, `H` toggle pins, `⌘S`/`Ctrl+S` save, `⌘.`/`Ctrl+.` (or `X`) hide/show entire toolbar and pins.
 - Flags & print: auto-mounts on `file:`, `http:`, `about:`; `?localtoolbar=0` (`false`) disables; `?localtoolbar=1` (`true`) enables on `https:`; hidden in `@media print`.
-- v0.1.0 scope: desktop browsers only (mobile/touch out of scope); in-place Save uses folder-level File System Access (`showDirectoryPicker` + IndexedDB) on `http://localhost` in Chromium so one grant covers all HTML pages in the folder, falling back to single-file picker or Download HTML / Copy Markdown on `file://`, Safari, and Firefox.
+- v0.1.0 scope: desktop browsers only (mobile/touch out of scope); standalone `file://` HTML is the primary flow (File access popover copies the file path for `⌘⇧G` → `⌘V` → `↵` in Finder and auto-saves once granted). On `http://localhost`, **Authorize folder…** (`showDirectoryPicker` + IndexedDB) grants write access once for every HTML file below that folder; Safari/Firefox fall back to Download HTML / Copy Markdown.
 
 ## Credits
 

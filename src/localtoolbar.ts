@@ -29,6 +29,7 @@ import {
   buildCleanDocumentSnapshot,
   clearSavedDirectoryHandle,
   formatMarkdownExport,
+  getLocalFilePath,
   getSuggestedFilename,
   loadSavedDirectoryHandle,
   pickHtmlFileHandle,
@@ -162,12 +163,12 @@ export function mountLocalToolbar(
   const uid = `lt-${Math.random().toString(36).slice(2, 8)}`
   const tipId = `${uid}-tip`
   const popoverId = `${uid}-popover`
+  const savePopoverId = `${uid}-save-popover`
+  const canWriteFiles = supportsFileSystemAccess(window) || supportsDirectoryAccess(window)
 
-  const saveTooltip = supportsDirectoryAccess()
-    ? `Save to HTML — link prototype folder once (${modKey}S)`
-    : supportsFileSystemAccess()
-      ? `Save comments into HTML file (${modKey}S)`
-      : `Download HTML with comments (${modKey}S)`
+  const defaultSaveTooltip = canWriteFiles
+    ? `File access & save — permission needed (${modKey}S)`
+    : `Download HTML with comments (${modKey}S)`
 
   const container = document.createElement("div")
   container.className = "lt-overlay"
@@ -218,10 +219,10 @@ export function mountLocalToolbar(
           </ui-toolbar-button>
         </ui-tooltip-trigger>
 
-        <ui-tooltip-trigger data-lt="save-tip" for="${tipId}" payload="${escapeHtml(saveTooltip)}">
+        <ui-tooltip-trigger data-lt="save-tip" for="${tipId}" payload="${escapeHtml(defaultSaveTooltip)}">
           <ui-toolbar-button>
-            <button type="button" class="lt-tool-btn" data-lt="save-btn" aria-label="Save comments to HTML file">
-              ${supportsDirectoryAccess() || supportsFileSystemAccess() ? icons.save() : icons.download()}
+            <button type="button" class="lt-tool-btn" data-lt="save-btn" aria-label="Save and file permissions">
+              ${canWriteFiles ? icons.save() : icons.download()}
               <span class="lt-linked-dot" hidden></span>
               <span class="lt-dirty-dot" hidden></span>
             </button>
@@ -315,6 +316,45 @@ export function mountLocalToolbar(
       </ui-popover-content>
     </ui-popover>
 
+    <ui-popover id="${savePopoverId}" modal="false">
+      <ui-popover-content class="lt-popover" keep-mounted side="top" align="end" side-offset="10" collision-padding="12">
+        <div class="lt-pop-head">
+          <span class="lt-pop-dot" data-lt="perm-dot"></span>
+          <div class="lt-pop-title-wrap">
+            <ui-popover-title class="lt-pop-title">File access</ui-popover-title>
+          </div>
+          <span class="lt-perm-badge" data-lt="perm-badge">Not granted</span>
+          <ui-popover-close>
+            <button type="button" class="lt-icon-btn" aria-label="Close file access dialog">
+              ${icons.close()}
+            </button>
+          </ui-popover-close>
+        </div>
+
+        <div class="lt-perm-body">
+          <p class="lt-perm-copy" data-lt="perm-copy"></p>
+
+          <div class="lt-perm-path-row" data-lt="perm-path-row" hidden>
+            <span class="lt-perm-path" data-lt="perm-path"></span>
+            <button type="button" class="lt-icon-btn" data-lt="perm-copy-path" title="Copy file path" aria-label="Copy file path">
+              ${icons.copySmall()}
+            </button>
+          </div>
+
+          <button type="button" class="lt-perm-primary" data-lt="perm-primary"></button>
+          <p class="lt-perm-hint" data-lt="perm-hint" hidden></p>
+
+          <div class="lt-perm-links">
+            <button type="button" class="lt-perm-link-btn" data-lt="perm-secondary" hidden></button>
+            <button type="button" class="lt-perm-link-btn" data-lt="perm-download">
+              ${icons.downloadSmall()}
+              <span>Download copy</span>
+            </button>
+          </div>
+        </div>
+      </ui-popover-content>
+    </ui-popover>
+
     <ui-alert-dialog data-lt="clear-dialog">
       <ui-alert-dialog-backdrop class="lt-backdrop" hidden></ui-alert-dialog-backdrop>
       <ui-alert-dialog-content class="lt-alert" hidden>
@@ -380,7 +420,18 @@ export function mountLocalToolbar(
 
   const tooltip = container.querySelector<UiTooltipElement<string>>("ui-tooltip")!
   const tooltipContent = container.querySelector<HTMLElement>("ui-tooltip-content")!
-  const popover = container.querySelector<UiPopoverElement>("ui-popover")!
+  const popover = container.querySelector<UiPopoverElement>(`#${popoverId}`)!
+  const savePopover = container.querySelector<UiPopoverElement>(`#${savePopoverId}`)!
+  const permDot = container.querySelector<HTMLElement>('[data-lt="perm-dot"]')!
+  const permBadge = container.querySelector<HTMLElement>('[data-lt="perm-badge"]')!
+  const permCopy = container.querySelector<HTMLElement>('[data-lt="perm-copy"]')!
+  const permPathRow = container.querySelector<HTMLElement>('[data-lt="perm-path-row"]')!
+  const permPathEl = container.querySelector<HTMLElement>('[data-lt="perm-path"]')!
+  const permCopyPathBtn = container.querySelector<HTMLButtonElement>('[data-lt="perm-copy-path"]')!
+  const permPrimaryBtn = container.querySelector<HTMLButtonElement>('[data-lt="perm-primary"]')!
+  const permHint = container.querySelector<HTMLElement>('[data-lt="perm-hint"]')!
+  const permSecondaryBtn = container.querySelector<HTMLButtonElement>('[data-lt="perm-secondary"]')!
+  const permDownloadBtn = container.querySelector<HTMLButtonElement>('[data-lt="perm-download"]')!
   const popDot = container.querySelector<HTMLElement>('[data-lt="pop-dot"]')!
   const popTitle = container.querySelector<HTMLElement>("ui-popover-title")!
   const popDesc = container.querySelector<HTMLElement>("ui-popover-description")!
@@ -428,7 +479,7 @@ export function mountLocalToolbar(
     bubbleBadge.textContent = String(openCount)
     bubbleBadge.hidden = openCount === 0
     linkedDot.hidden = !linkedHandle
-    dirtyDot.hidden = !hasUnsavedChanges || Boolean(linkedHandle)
+    dirtyDot.hidden = Boolean(linkedHandle) || (!canWriteFiles && !hasUnsavedChanges)
     clearToolbarBtn.toggleAttribute("disabled", store.threads.length === 0)
     if (linkedHandle && linkedDirHandle) {
       saveTipTrigger.setAttribute(
@@ -441,7 +492,7 @@ export function mountLocalToolbar(
         `Auto-saving to ${linkedHandle.name} (${modKey}S)`
       )
     } else {
-      saveTipTrigger.setAttribute("payload", saveTooltip)
+      saveTipTrigger.setAttribute("payload", defaultSaveTooltip)
     }
   }
 
@@ -566,6 +617,9 @@ export function mountLocalToolbar(
       clearDraftVisuals()
       if (popover.open) {
         popover.api.close()
+      }
+      if (savePopover.open) {
+        savePopover.api.close()
       }
       if (clearDialog.open) {
         clearDialog.api.close()
@@ -1038,6 +1092,9 @@ export function mountLocalToolbar(
     if (popover.open) {
       popover.api.close()
     }
+    if (savePopover.open) {
+      savePopover.api.close()
+    }
     expanded = false
     syncToolbarVisibility()
   })
@@ -1153,7 +1210,13 @@ export function mountLocalToolbar(
       persistStore()
       renderPins()
       renderPopoverForThread(thread)
-      toaster.success(`Added comment #${thread.number}`)
+      if (!linkedHandle && canWriteFiles) {
+        toaster.success(`Added comment #${thread.number}`, {
+          description: `Click Save (${modKey}S) to grant write access`,
+        })
+      } else {
+        toaster.success(`Added comment #${thread.number}`)
+      }
       return
     }
 
@@ -1226,131 +1289,355 @@ export function mountLocalToolbar(
     }
   })
 
-  async function saveToFile() {
+  function copyTextNonBlocking(text: string) {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => {})
+    }
+  }
+
+  function downloadSnapshot() {
     writeEmbeddedStoreToDom(document, store)
-
-    // 1. Write directly if already linked to a file handle.
-    if (linkedHandle) {
-      try {
-        await writeStoreToFileHandle(linkedHandle, store)
-        hasUnsavedChanges = false
-        syncToolbarVisibility()
-        toaster.success(`Saved to ${linkedHandle.name}`)
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return
-        }
-        linkedHandle = null
-        syncToolbarVisibility()
-      }
-    }
-
-    // 2. Folder-level permission (one grant covers all HTML files in the prototype directory).
-    if (supportsDirectoryAccess(window)) {
-      try {
-        let dirHandle = linkedDirHandle ?? (await loadSavedDirectoryHandle())
-
-        if (dirHandle) {
-          const perm = dirHandle.requestPermission
-            ? await dirHandle.requestPermission({ mode: "readwrite" })
-            : "granted"
-          if (perm !== "granted") {
-            dirHandle = null
-            await clearSavedDirectoryHandle()
-          }
-        }
-
-        if (dirHandle) {
-          const existingFile = await resolveFileHandleInDirectory(
-            dirHandle,
-            window.location.pathname
-          )
-          if (existingFile) {
-            linkedDirHandle = dirHandle
-            linkedHandle = existingFile
-            await writeStoreToFileHandle(existingFile, store)
-            hasUnsavedChanges = false
-            syncToolbarVisibility()
-            toaster.success(`Saved to ${dirHandle.name}/${existingFile.name}`, {
-              description: "Folder linked — all pages auto-save",
-            })
-            return
-          }
-          // Saved folder belongs to another prototype; let user pick the right folder.
-          dirHandle = null
-        }
-
-        const pickedDir = await pickPrototypeDirectoryHandle(window)
-        if (!pickedDir) return
-
-        const matchedFile = await resolveFileHandleInDirectory(
-          pickedDir,
-          window.location.pathname
-        )
-        if (matchedFile) {
-          linkedDirHandle = pickedDir
-          linkedHandle = matchedFile
-          await saveDirectoryHandle(pickedDir)
-          await writeStoreToFileHandle(matchedFile, store)
-          hasUnsavedChanges = false
-          syncToolbarVisibility()
-          toaster.success(`Linked folder "${pickedDir.name}"`, {
-            description: `Saved ${matchedFile.name} — all pages in folder auto-save`,
-          })
-          return
-        }
-
-        toaster.error(
-          `Could not find ${getSuggestedFilename(window)} in "${pickedDir.name}"`,
-          { description: "Pick the prototype folder containing this HTML file" }
-        )
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return
-        }
-        linkedDirHandle = null
-        linkedHandle = null
-        syncToolbarVisibility()
-      }
-    }
-
-    // 3. Single-file picker fallback (browsers with showOpenFilePicker but not showDirectoryPicker).
-    if (supportsFileSystemAccess(window)) {
-      try {
-        const picked = await pickHtmlFileHandle(window)
-        if (!picked) return
-        linkedHandle = picked
-        await writeStoreToFileHandle(linkedHandle, store)
-        hasUnsavedChanges = false
-        syncToolbarVisibility()
-        toaster.success(`Saved to ${linkedHandle.name}`, {
-          description: "Future comments auto-save to this file",
-        })
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return
-        }
-        linkedHandle = null
-        syncToolbarVisibility()
-      }
-    }
-
-    // 4. Universal fallback (file:// or Safari/Firefox): download updated HTML snapshot.
     const filename = getSuggestedFilename(window)
     const snapshot = buildCleanDocumentSnapshot(document, store, HOST_TAG)
     triggerHtmlDownload(document, filename, snapshot)
     hasUnsavedChanges = false
     syncToolbarVisibility()
+    if (savePopover.open) {
+      savePopover.api.close()
+    }
     toaster.success(`Downloaded ${filename}`, {
       description: "Comments embedded in the HTML file",
     })
   }
 
+  async function refreshPermissionState(): Promise<"granted" | "needs-permission" | "download"> {
+    if (!canWriteFiles) {
+      return "download"
+    }
+    if (linkedHandle) {
+      try {
+        const perm = linkedHandle.queryPermission
+          ? await linkedHandle.queryPermission({ mode: "readwrite" })
+          : "granted"
+        if (perm === "granted") {
+          return "granted"
+        }
+      } catch {
+        // Handle became invalid; fall through to needs-permission.
+      }
+      linkedHandle = null
+      syncToolbarVisibility()
+    }
+    return "needs-permission"
+  }
+
+  async function linkSingleFile(copyPathFirst: boolean) {
+    const localPath = getLocalFilePath(window.location)
+    if (copyPathFirst && localPath) {
+      copyTextNonBlocking(localPath)
+    }
+    try {
+      const picked = await pickHtmlFileHandle(window)
+      if (!picked) return
+      linkedDirHandle = null
+      linkedHandle = picked
+      writeEmbeddedStoreToDom(document, store)
+      await writeStoreToFileHandle(picked, store)
+      hasUnsavedChanges = false
+      syncToolbarVisibility()
+      if (savePopover.open) {
+        savePopover.api.close()
+      }
+      toaster.success(`Linked ${picked.name}`, {
+        description: "Comments now auto-save directly to this file",
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return
+      }
+      toastError("Could not grant write access to that file")
+    }
+  }
+
+  async function linkDirectory(forcePicker = false) {
+    const localPath = getLocalFilePath(window.location)
+    if (localPath) {
+      const folderPath = localPath.replace(/\/[^/]+$/, "")
+      if (folderPath) {
+        copyTextNonBlocking(folderPath)
+      }
+    }
+    try {
+      let dirHandle = forcePicker ? null : linkedDirHandle ?? (await loadSavedDirectoryHandle())
+
+      if (dirHandle) {
+        const perm = dirHandle.requestPermission
+          ? await dirHandle.requestPermission({ mode: "readwrite" })
+          : "granted"
+        if (perm !== "granted") {
+          dirHandle = null
+          await clearSavedDirectoryHandle()
+        }
+      }
+
+      if (dirHandle) {
+        const existingFile = await resolveFileHandleInDirectory(
+          dirHandle,
+          window.location.pathname
+        )
+        if (existingFile) {
+          linkedDirHandle = dirHandle
+          linkedHandle = existingFile
+          writeEmbeddedStoreToDom(document, store)
+          await writeStoreToFileHandle(existingFile, store)
+          hasUnsavedChanges = false
+          syncToolbarVisibility()
+          if (savePopover.open) {
+            savePopover.api.close()
+          }
+          toaster.success(`Saved to ${dirHandle.name}/${existingFile.name}`, {
+            description: "Folder linked — all HTML files below it auto-save",
+          })
+          return
+        }
+        dirHandle = null
+      }
+
+      const pickedDir = await pickPrototypeDirectoryHandle(window)
+      if (!pickedDir) return
+
+      const matchedFile = await resolveFileHandleInDirectory(
+        pickedDir,
+        window.location.pathname
+      )
+      if (matchedFile) {
+        linkedDirHandle = pickedDir
+        linkedHandle = matchedFile
+        await saveDirectoryHandle(pickedDir)
+        writeEmbeddedStoreToDom(document, store)
+        await writeStoreToFileHandle(matchedFile, store)
+        hasUnsavedChanges = false
+        syncToolbarVisibility()
+        if (savePopover.open) {
+          savePopover.api.close()
+        }
+        toaster.success(`Authorized folder "${pickedDir.name}"`, {
+          description:
+            window.location.protocol === "file:"
+              ? `Saved ${matchedFile.name} (note: browsers isolate file:// pages across links)`
+              : `Saved ${matchedFile.name} — all HTML files below it auto-save`,
+        })
+        return
+      }
+
+      toaster.error(
+        `Could not find ${getSuggestedFilename(window)} in "${pickedDir.name}"`,
+        { description: "Pick the folder that contains this HTML file" }
+      )
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return
+      }
+      toastError("Could not authorize folder write access")
+    }
+  }
+
+  let permPrimaryAction: () => void = () => {}
+  let permSecondaryAction: () => void = () => {}
+
+  async function renderSavePopover() {
+    const state = await refreshPermissionState()
+    const localPath = getLocalFilePath(window.location)
+    const isMac = isMacPlatform()
+
+    if (state === "granted" && linkedHandle) {
+      permDot.dataset.status = "open"
+      permDot.style.background = "#16a34a"
+      permBadge.dataset.state = "granted"
+      permBadge.textContent = "Granted"
+      const targetName = linkedDirHandle
+        ? `${linkedDirHandle.name}/${linkedHandle.name}`
+        : linkedHandle.name
+      permCopy.textContent = `Auto-saving to ${targetName} on every edit.`
+      permPathRow.hidden = true
+      permPrimaryBtn.innerHTML = `${icons.saveSmall()}<span>Save now (${modKey}S)</span>`
+      permPrimaryAction = () => {
+        void writeCurrentLinkedFile()
+      }
+      permHint.hidden = true
+      permSecondaryBtn.hidden = false
+      permSecondaryBtn.textContent =
+        supportsDirectoryAccess(window) && window.location.protocol !== "file:"
+          ? "Switch folder…"
+          : "Switch file…"
+      permSecondaryAction = () => {
+        if (supportsDirectoryAccess(window) && window.location.protocol !== "file:") {
+          void linkDirectory(true)
+        } else {
+          void linkSingleFile(Boolean(localPath))
+        }
+      }
+      return
+    }
+
+    if (state === "download") {
+      permDot.dataset.status = "resolved"
+      permDot.style.background = ""
+      permBadge.dataset.state = "download"
+      permBadge.textContent = "Download"
+      permCopy.textContent =
+        "This browser does not support direct file writes. Download an updated HTML copy or open in Chrome/Arc/Edge."
+      permPathRow.hidden = true
+      permPrimaryBtn.innerHTML = `${icons.downloadSmall()}<span>Download HTML with comments</span>`
+      permPrimaryAction = downloadSnapshot
+      permHint.hidden = true
+      permSecondaryBtn.hidden = true
+      return
+    }
+
+    // Needs write permission
+    permDot.dataset.status = "needs-check"
+    permDot.style.background = ""
+    permBadge.dataset.state = "prompt"
+    permBadge.textContent = "Not granted"
+
+    if (localPath && supportsFileSystemAccess(window)) {
+      permCopy.textContent =
+        "Grant write access once so comments save straight into this HTML file."
+      permPathRow.hidden = false
+      permPathEl.textContent = localPath
+      permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Copy path &amp; pick file…</span>`
+      permPrimaryAction = () => {
+        void linkSingleFile(true)
+      }
+      permHint.hidden = false
+      permHint.innerHTML = isMac
+        ? `In Finder: press <kbd>⌘⇧G</kbd>, paste <kbd>⌘V</kbd>, press <kbd>↵</kbd>`
+        : `Paste the copied path into your file dialog to jump straight here.`
+      if (supportsDirectoryAccess(window)) {
+        permSecondaryBtn.hidden = false
+        permSecondaryBtn.textContent = "Authorize folder…"
+        permSecondaryAction = () => {
+          void linkDirectory(true)
+        }
+      } else {
+        permSecondaryBtn.hidden = true
+      }
+      return
+    }
+
+    if (supportsDirectoryAccess(window)) {
+      permCopy.textContent =
+        "Authorize your prototype folder once so every HTML file below it auto-saves."
+      permPathRow.hidden = true
+      permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Authorize folder…</span>`
+      permPrimaryAction = () => {
+        void linkDirectory(false)
+      }
+      permHint.hidden = false
+      permHint.textContent =
+        "One grant covers this folder and all subfolders on this origin."
+      if (supportsFileSystemAccess(window)) {
+        permSecondaryBtn.hidden = false
+        permSecondaryBtn.textContent = "Pick single file…"
+        permSecondaryAction = () => {
+          void linkSingleFile(false)
+        }
+      } else {
+        permSecondaryBtn.hidden = true
+      }
+      return
+    }
+
+    // Single-file File System Access without file:// path
+    permCopy.textContent =
+      "Grant write access once so comments auto-save directly into this HTML file."
+    permPathRow.hidden = true
+    permPrimaryBtn.innerHTML = `${icons.linkFile()}<span>Pick HTML file…</span>`
+    permPrimaryAction = () => {
+      void linkSingleFile(false)
+    }
+    permHint.hidden = true
+    permSecondaryBtn.hidden = true
+  }
+
+  async function writeCurrentLinkedFile() {
+    if (!linkedHandle) {
+      await openSavePopover()
+      return
+    }
+    writeEmbeddedStoreToDom(document, store)
+    try {
+      await writeStoreToFileHandle(linkedHandle, store)
+      hasUnsavedChanges = false
+      syncToolbarVisibility()
+      if (savePopover.open) {
+        savePopover.api.close()
+      }
+      toaster.success(`Saved to ${linkedHandle.name}`)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return
+      }
+      linkedHandle = null
+      syncToolbarVisibility()
+      await openSavePopover()
+    }
+  }
+
+  async function openSavePopover() {
+    if (!expanded) {
+      expanded = true
+      syncToolbarVisibility()
+    }
+    await renderSavePopover()
+    void savePopover.api.open({ anchor: saveBtn })
+  }
+
+  async function handleSaveShortcut() {
+    const state = await refreshPermissionState()
+    if (state === "granted") {
+      await writeCurrentLinkedFile()
+      return
+    }
+    if (state === "download") {
+      downloadSnapshot()
+      return
+    }
+    await openSavePopover()
+  }
+
+  permCopyPathBtn.addEventListener("click", async () => {
+    const localPath = getLocalFilePath(window.location)
+    if (!localPath) return
+    try {
+      await navigator.clipboard.writeText(localPath)
+      toaster.success("Copied path", {
+        description: isMacPlatform() ? "Press ⌘⇧G then ⌘V in Finder" : "Paste into the file dialog",
+      })
+    } catch {
+      toastError("Clipboard unavailable")
+    }
+  })
+
+  permPrimaryBtn.addEventListener("click", () => {
+    permPrimaryAction()
+  })
+
+  permSecondaryBtn.addEventListener("click", () => {
+    permSecondaryAction()
+  })
+
+  permDownloadBtn.addEventListener("click", () => {
+    downloadSnapshot()
+  })
+
   saveBtn.addEventListener("click", () => {
-    void saveToFile()
+    if (savePopover.open) {
+      savePopover.api.close()
+      return
+    }
+    void openSavePopover()
   })
 
   clearBtn.addEventListener("click", async () => {
@@ -1409,7 +1696,7 @@ export function mountLocalToolbar(
     () => {
       if (hidden) return
       if (expanded || store.threads.length > 0) {
-        void saveToFile()
+        void handleSaveShortcut()
       }
     },
     { allowInInput: true }

@@ -14,7 +14,10 @@ npx skills add mikemajara/localtoolbar
 
 - **`C`** — toggle comment mode (click an element, or drag to select an area)
 - **`H`** — show or hide comment pins
-- **`⌘S` / `Ctrl+S`** — save comments into the HTML file (in Chromium on `http://localhost`, grants folder-level access once via `showDirectoryPicker` + IndexedDB so every `.html` page in the prototype folder auto-saves with zero extra prompts; falls back to single-file picker or Download HTML on `file://`, Safari, and Firefox)
+- **`⌘S` / `Ctrl+S`** — check write permissions and save comments into the HTML file:
+  - On standalone `file://` HTML (primary zero-server flow): click Save to open the File access popover, click **Copy path & pick file…**, and jump straight to the file in Finder (`⌘⇧G` → `⌘V` → `↵`). Once granted, comments auto-save in place for the session.
+  - On multi-page prototypes served over `http://localhost` (e.g. Vite / local dev server): click **Authorize folder…** once (`showDirectoryPicker` + IndexedDB) so every HTML file below that folder auto-saves with zero extra prompts.
+  - In Safari / Firefox: falls back to **Download copy** or **Copy Markdown**.
 - **`⌘.` / `Ctrl+.`** — hide or show the entire toolbar and all pins
 - **`?localtoolbar=0`** — open a local file completely clean without mounting the overlay
 - **`?localtoolbar=1`** — enable the overlay on `https://` URLs (dormant on `https://` by default)
