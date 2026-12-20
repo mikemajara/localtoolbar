@@ -17,7 +17,7 @@ Attach [references/localtoolbar.js](references/localtoolbar.js) by default on lo
 Use [scripts/localtoolbar.mjs](scripts/localtoolbar.mjs) (re-attaching preserves `#localtoolbar-comments`); add `data-localtoolbar-id="<slug>"` to key sections/controls for resilient pins:
 
 - Single file: `node scripts/localtoolbar.mjs attach <file.html> --mode inline [--author <name>] [--placeholder <text>]`
-- Multi-page: `node scripts/localtoolbar.mjs attach <file.html> --mode linked` (copies sidecar `localtoolbar.js` with `defer`)
+- Multi-page: `node scripts/localtoolbar.mjs attach <file.html> --mode linked` (copies sidecar `localtoolbar.js` with `defer`). Tell the user that for multi-page folders or live-editing across reloads, serving locally (`npx serve <dir>`, `python3 -m http.server 4173 --directory <dir>`, or `npx vite <dir>`) lets one **Authorize folder…** grant cover every HTML file below it (browsers isolate `file://` pages across links/reloads; prefer a single HTML file when zero-server `file://` is preferred).
 - Strip for handoff: `node scripts/localtoolbar.mjs strip <file.html> [--strip-ids] [--remove-script]`
 
 ## Two-way `#N` loop and JSON shape

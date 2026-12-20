@@ -10,6 +10,19 @@ Pin numbered `#N` comments onto elements or regions in any local `.html` file, s
 npx skills add mikemajara/localtoolbar
 ```
 
+## Opening & saving prototypes
+
+- **Single-file HTML (zero-server default):** Double-click the `.html` file (`file://`). Click **Save** once → **Copy path & pick file…** (`⌘⇧G` → `⌘V` → `↵` in Finder) and comments auto-save for the session. Put multi-screen flows in one HTML file (client-side view/tab switching) if you want zero-server saving across views.
+- **Multi-file folders & live editing across reloads:** Browsers isolate `file://` pages across navigations and reloads. For multi-page folders (or when live-editing an HTML prototype), serve the folder locally so one **Authorize folder…** grant persists across every `.html` page, subfolder, and reload:
+
+```bash
+npx serve ./my-prototype
+# or built into macOS (no Node needed):
+python3 -m http.server 4173 --directory ./my-prototype
+# or with live reload:
+npx vite ./my-prototype
+```
+
 ## Shortcuts & URL flags
 
 - **`C`** — toggle comment mode (click an element, or drag to select an area)
